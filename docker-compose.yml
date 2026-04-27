@@ -1,0 +1,26 @@
+services:
+  # L'API Gateway
+  api-gateway:
+    build:
+      context: .
+      target: development
+    command: pnpm run start:dev api-gateway
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules
+    depends_on:
+      - courses-service
+
+  # Le Microservice Courses
+  courses-service:
+    build:
+      context: .
+      target: development
+    command: pnpm run start:dev courses-service
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules
+    environment:
+      - PORT=3001
