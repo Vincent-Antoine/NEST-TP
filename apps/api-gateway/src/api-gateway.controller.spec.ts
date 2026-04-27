@@ -1,26 +1,37 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { of } from 'rxjs';
-import { PurchaseCourseDto } from '@app/common';
+import { firstValueFrom, of } from 'rxjs';
+import type { PurchaseCourseGrpcRequest } from '@app/common';
 import { ApiGatewayController } from './api-gateway.controller';
 
 describe('ApiGatewayController', () => {
   let controller: ApiGatewayController;
-  const emitMock = jest.fn().mockReturnValue(of(undefined));
+  const purchaseCourseMock = jest.fn();
 
   beforeEach(async () => {
-    emitMock.mockClear();
+    purchaseCourseMock.mockReset();
+    purchaseCourseMock.mockImplementation((req: PurchaseCourseGrpcRequest) =>
+      of({
+        message: 'downstream-ok',
+        data: req,
+      }),
+    );
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ApiGatewayController],
       providers: [
         {
-          provide: 'COURSES_SERVICE',
-          useValue: { emit: emitMock },
+          provide: 'COURSES_PACKAGE',
+          useValue: {
+            getService: () => ({
+              purchaseCourse: purchaseCourseMock,
+            }),
+          },
         },
       ],
     }).compile();
 
     controller = module.get<ApiGatewayController>(ApiGatewayController);
+    controller.onModuleInit();
   });
 
   it('should be defined', () => {
@@ -28,19 +39,19 @@ describe('ApiGatewayController', () => {
   });
 
   describe('purchaseCourse', () => {
-    it('should emit course_purchased and return acknowledgement', () => {
-      const dto: PurchaseCourseDto = {
+    it('should relay PurchaseCourse to the courses gRPC client', async () => {
+      const req: PurchaseCourseGrpcRequest = {
         courseId: 'course-1',
         userId: 'user-1',
         amount: 49.99,
       };
 
-      const result = controller.purchaseCourse(dto);
+      const result = await firstValueFrom(controller.purchaseCourse(req));
 
-      expect(emitMock).toHaveBeenCalledWith('course_purchased', dto);
+      expect(purchaseCourseMock).toHaveBeenCalledWith(req);
       expect(result).toEqual({
-        message: 'Achat envoyé au microservice',
-        data: dto,
+        message: 'downstream-ok',
+        data: req,
       });
     });
   });

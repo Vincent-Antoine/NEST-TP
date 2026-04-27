@@ -1,19 +1,33 @@
-import { Body, Controller, Post, Inject } from '@nestjs/common';
-import { ClientProxy } from '@nestjs/microservices'; // <--- Import
-import { PurchaseCourseDto } from '@app/common';
+import { Controller, Inject, OnModuleInit } from '@nestjs/common';
+import type { ClientGrpc } from '@nestjs/microservices';
+import { GrpcMethod } from '@nestjs/microservices';
+import type {
+  PurchaseCourseGrpcRequest,
+  PurchaseCourseGrpcResponse,
+} from '@app/common';
+import { Observable } from 'rxjs';
 
-@Controller('purchases')
-export class ApiGatewayController {
-  constructor(
-    @Inject('COURSES_SERVICE') private readonly coursesClient: ClientProxy, // On injecte le pont
-  ) {}
+interface CoursesGrpcClient {
+  purchaseCourse(
+    request: PurchaseCourseGrpcRequest,
+  ): Observable<PurchaseCourseGrpcResponse>;
+}
 
-  @Post()
-  purchaseCourse(@Body() data: PurchaseCourseDto) {
-    // Pourquoi "emit" ? Parce qu'on envoie un événement.
-    // On dit au microservice : "Hé, un achat a eu lieu !"
-    this.coursesClient.emit('course_purchased', data);
+@Controller()
+export class ApiGatewayController implements OnModuleInit {
+  private coursesClient!: CoursesGrpcClient;
 
-    return { message: 'Achat envoyé au microservice', data };
+  constructor(@Inject('COURSES_PACKAGE') private readonly client: ClientGrpc) {}
+
+  onModuleInit(): void {
+    this.coursesClient = this.client.getService<CoursesGrpcClient>('Courses');
+  }
+
+  /** Point d’entrée gRPC : relaie vers le microservice courses. */
+  @GrpcMethod('Courses', 'PurchaseCourse')
+  purchaseCourse(
+    request: PurchaseCourseGrpcRequest,
+  ): Observable<PurchaseCourseGrpcResponse> {
+    return this.coursesClient.purchaseCourse(request);
   }
 }

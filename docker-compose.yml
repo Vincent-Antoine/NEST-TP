@@ -7,6 +7,9 @@ services:
     command: pnpm run start:dev api-gateway
     ports:
       - "3000:3000"
+    environment:
+      - COURSES_GRPC_URL=courses-service:3002
+      - API_GATEWAY_GRPC_PORT=3000
     volumes:
       - .:/usr/src/app
       - /usr/src/app/node_modules
@@ -23,4 +26,4 @@ services:
       - .:/usr/src/app
       - /usr/src/app/node_modules
     environment:
-      - PORT=3001
+      - COURSES_GRPC_PORT=3002

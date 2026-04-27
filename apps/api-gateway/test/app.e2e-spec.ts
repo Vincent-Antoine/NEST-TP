@@ -1,54 +1,111 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { join } from 'path';
+import * as grpc from '@grpc/grpc-js';
+import * as protoLoader from '@grpc/proto-loader';
 import { Test, TestingModule } from '@nestjs/testing';
-import type { Server } from 'net';
-import type { Response } from 'supertest';
-import request from 'supertest';
+import { INestMicroservice } from '@nestjs/common';
+import { Transport } from '@nestjs/microservices';
 import { of } from 'rxjs';
-import type { PurchaseCourseDto } from '@app/common';
 import { ApiGatewayModule } from './../src/api-gateway.module';
 
-type PurchaseAckBody = {
-  message: string;
-  data: PurchaseCourseDto;
-};
+const GATEWAY_TEST_GRPC_PORT = 30100;
 
-describe('ApiGateway (e2e)', () => {
-  let app: INestApplication;
-  const emitMock = jest.fn().mockReturnValue(of(undefined));
+function loadCoursesClient(address: string): {
+  purchaseCourse: (
+    request: object,
+    callback: (err: grpc.ServiceError | null, res?: unknown) => void,
+  ) => grpc.ClientUnaryCall;
+  close: () => void;
+} {
+  const protoPath = join(process.cwd(), 'libs/common/proto/courses.proto');
+  const packageDefinition = protoLoader.loadSync(protoPath, {
+    keepCase: true,
+    longs: String,
+    enums: String,
+    defaults: true,
+    oneofs: true,
+  });
+  const loaded = grpc.loadPackageDefinition(packageDefinition) as Record<
+    string,
+    grpc.GrpcObject | grpc.ServiceClientConstructor
+  >;
+  const coursesPkg = loaded.courses as grpc.GrpcObject;
+  const CoursesCtor = coursesPkg.Courses as grpc.ServiceClientConstructor;
+  const client = new CoursesCtor(
+    address,
+    grpc.credentials.createInsecure(),
+  ) as unknown as {
+    purchaseCourse: (
+      request: object,
+      callback: (err: grpc.ServiceError | null, res?: unknown) => void,
+    ) => grpc.ClientUnaryCall;
+    close: () => void;
+  };
+  return client;
+}
+
+describe('ApiGateway (e2e, gRPC)', () => {
+  let app: INestMicroservice;
+  const purchaseCourseMock = jest.fn();
 
   beforeEach(async () => {
-    emitMock.mockClear();
+    purchaseCourseMock.mockReset();
+    purchaseCourseMock.mockImplementation((req: object) =>
+      of({
+        message: 'stub-courses',
+        data: req,
+      }),
+    );
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [ApiGatewayModule],
     })
-      .overrideProvider('COURSES_SERVICE')
-      .useValue({ emit: emitMock })
+      .overrideProvider('COURSES_PACKAGE')
+      .useValue({
+        getService: () => ({
+          purchaseCourse: purchaseCourseMock,
+        }),
+      })
       .compile();
 
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe());
-    await app.init();
-  });
+    app = moduleFixture.createNestMicroservice({
+      transport: Transport.GRPC,
+      options: {
+        package: 'courses',
+        protoPath: join(process.cwd(), 'libs/common/proto/courses.proto'),
+        url: `127.0.0.1:${GATEWAY_TEST_GRPC_PORT}`,
+      },
+    });
+
+    await app.listen();
+  }, 30_000);
 
   afterEach(async () => {
     await app.close();
   });
 
-  it('POST /purchases should validate body, emit course_purchased and return acknowledgement', () => {
+  it('Courses.PurchaseCourse should delegate to downstream client', async () => {
+    const grpcClient = loadCoursesClient(`127.0.0.1:${GATEWAY_TEST_GRPC_PORT}`);
+
     const body = { courseId: 'c1', userId: 'u1', amount: 49.99 };
 
-    return request(app.getHttpServer() as Server)
-      .post('/purchases')
-      .send(body)
-      .expect(201)
-      .expect((res: Response) => {
-        const payload = res.body as PurchaseAckBody;
-        expect(payload.message).toBe('Achat envoyé au microservice');
-        expect(payload.data).toEqual(body);
-      })
-      .then(() => {
-        expect(emitMock).toHaveBeenCalledWith('course_purchased', body);
+    try {
+      const response = await new Promise((resolve, reject) => {
+        grpcClient.purchaseCourse(body, (err, res) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve(res);
+          }
+        });
       });
-  });
+
+      expect(response).toEqual({
+        message: 'stub-courses',
+        data: body,
+      });
+      expect(purchaseCourseMock).toHaveBeenCalled();
+    } finally {
+      grpcClient.close();
+    }
+  }, 30_000);
 });

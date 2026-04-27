@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { PurchaseCourseDto } from '@app/common';
+import type { PurchaseCourseGrpcRequest } from '@app/common';
 import { AppController } from './app.controller';
 
 describe('AppController', () => {
@@ -13,17 +13,19 @@ describe('AppController', () => {
     appController = app.get<AppController>(AppController);
   });
 
-  describe('handleCoursePurchased', () => {
-    it('should log the purchase payload when course_purchased is received', () => {
+  describe('purchaseCourse', () => {
+    it('should return acknowledgement for a gRPC purchase', () => {
       const logSpy = jest.spyOn(console, 'log').mockImplementation();
-      const dto: PurchaseCourseDto = {
+      const req: PurchaseCourseGrpcRequest = {
         courseId: 'c1',
         userId: 'u1',
         amount: 29,
       };
 
-      appController.handleCoursePurchased(dto);
+      const result = appController.purchaseCourse(req);
 
+      expect(result.message).toContain('microservice courses');
+      expect(result.data).toEqual(req);
       expect(logSpy).toHaveBeenCalled();
       logSpy.mockRestore();
     });

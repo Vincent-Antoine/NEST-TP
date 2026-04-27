@@ -1,98 +1,127 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# NEST-TP — Monorepo microservices (NestJS + gRPC)
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Projet de travaux pratiques : architecture **microservices** avec une **API Gateway** et un service métier **Courses**, communiquant en **gRPC**. Le contrat Protobuf est partagé dans la bibliothèque `libs/common`.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Sommaire
 
-## Description
+- [Architecture](#architecture)
+- [Structure du dépôt](#structure-du-dépôt)
+- [Prérequis](#prérequis)
+- [Installation](#installation)
+- [Lancer en local](#lancer-en-local)
+- [Docker Compose](#docker-compose)
+- [Variables d’environnement](#variables-denvironnement)
+- [Contrat gRPC](#contrat-grpc)
+- [Tests et qualité](#tests-et-qualité)
+- [Build production](#build-production)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Architecture
 
-## Project setup
-
-```bash
-$ pnpm install
+```
+Client (grpcurl, autre client gRPC)
+        │
+        ▼  gRPC :3000
+┌───────────────────┐     gRPC      ┌─────────────────────┐
+│   api-gateway      │ ────────────► │  courses-service    │
+│   (point d’entrée) │               │  (logique métier)   │
+└───────────────────┘               └─────────────────────┘
 ```
 
-## Compile and run the project
+- **api-gateway** : expose le service gRPC `courses.Courses` et **relaye** les appels vers le microservice.
+- **courses-service** : implémente `PurchaseCourse` (traitement simulé : logs + réponse).
+
+## Structure du dépôt
+
+| Chemin | Rôle |
+|--------|------|
+| `apps/api-gateway` | Gateway gRPC (Nest microservice) |
+| `apps/courses-service` | Microservice Courses (Nest + gRPC) |
+| `libs/common` | DTO partagés, types gRPC, **`proto/courses.proto`** |
+| `docker-compose.yml` | Orchestration dev (gateway + courses) |
+
+## Prérequis
+
+- **Node.js** (recommandé : LTS / version alignée avec le `Dockerfile`, ex. 24)
+- **pnpm** (Corepack : `corepack enable`)
+- Optionnel : **[grpcurl](https://github.com/fullstorydev/grpcurl)** pour tester les RPC depuis le terminal
+
+## Installation
 
 ```bash
-# development
-$ pnpm run start
-
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+pnpm install
 ```
 
-## Run tests
+## Lancer en local
+
+Deux terminaux, à la racine du projet :
 
 ```bash
-# unit tests
-$ pnpm run test
+# Terminal 1 — microservice Courses (port gRPC 3002 par défaut)
+pnpm run start:dev courses-service
 
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+# Terminal 2 — API Gateway (port gRPC 3000 par défaut)
+pnpm run start:dev api-gateway
 ```
 
-## Deployment
+Ordre conseillé : démarrer **courses-service** avant la gateway pour éviter des erreurs de connexion au backend.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Docker Compose
 
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+docker compose up --build
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+- Gateway exposée sur le port **3000** (hôte → conteneur).
+- Le réseau Docker résout `courses-service` ; la gateway utilise `COURSES_GRPC_URL=courses-service:3002`.
 
-## Resources
+## Variables d’environnement
 
-Check out a few resources that may come in handy when working with NestJS:
+| Variable | Description | Défaut (local) |
+|----------|-------------|----------------|
+| `API_GATEWAY_GRPC_PORT` | Port d’écoute de la gateway gRPC | `3000` |
+| `COURSES_GRPC_URL` | Adresse `host:port` du microservice Courses | `127.0.0.1:3002` |
+| `COURSES_GRPC_PORT` | Port d’écoute du microservice Courses | `3002` |
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Sous Docker Compose, `COURSES_GRPC_URL` est défini pour pointer vers le service `courses-service`.
 
-## Support
+## Contrat gRPC
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- Fichier : **`libs/common/proto/courses.proto`**
+- Package : `courses`
+- Service : `Courses`
+- RPC : **`PurchaseCourse`** — requête avec `courseId`, `userId`, `amount` ; réponse avec `message` et `data`.
 
-## Stay in touch
+Exemple avec **grpcurl** (gateway sur `localhost:3000`) :
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+grpcurl -plaintext -d "{\"courseId\":\"c1\",\"userId\":\"u1\",\"amount\":49.99}" localhost:3000 courses.Courses/PurchaseCourse
+```
 
-## License
+## Tests et qualité
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+```bash
+# Tests unitaires (apps + libs)
+pnpm test
+
+# E2E courses-service
+pnpm exec jest --config ./apps/courses-service/test/jest-e2e.json
+
+# E2E api-gateway
+pnpm exec jest --config ./apps/api-gateway/test/jest-e2e.json
+
+# ESLint
+pnpm lint
+```
+
+## Build production
+
+```bash
+pnpm exec nest build api-gateway
+pnpm exec nest build courses-service
+```
+
+Les entrées compilées sont dans `dist/` (voir `nest-cli.json` pour le détail par application).
+
+---
+
+Projet à des fins pédagogiques (Ynov / NestJS).

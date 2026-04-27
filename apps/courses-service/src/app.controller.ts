@@ -1,19 +1,22 @@
 import { Controller } from '@nestjs/common';
-import { EventPattern, Payload } from '@nestjs/microservices';
-import { PurchaseCourseDto } from '@app/common'; // On réutilise encore le DTO partagé !
+import { GrpcMethod } from '@nestjs/microservices';
+import type {
+  PurchaseCourseGrpcRequest,
+  PurchaseCourseGrpcResponse,
+} from '@app/common';
 
 @Controller()
 export class AppController {
-  // Pourquoi @EventPattern ? Parce que la Gateway a fait un ".emit()".
-  // On écoute exactement le nom de l'événement défini dans la Gateway.
-  @EventPattern('course_purchased')
-  handleCoursePurchased(@Payload() data: PurchaseCourseDto) {
+  @GrpcMethod('Courses', 'PurchaseCourse')
+  purchaseCourse(
+    request: PurchaseCourseGrpcRequest,
+  ): PurchaseCourseGrpcResponse {
     console.log('--- MICROSERVICE COURSES ---');
-    console.log("Réception d'un nouvel achat :", data);
+    console.log("Réception d'un nouvel achat :", request);
 
-    // Ici, tu ferais ta logique métier :
-    // 1. Vérifier si le cours existe en BDD
-    // 2. Créer l'accès pour l'utilisateur
-    // 3. Envoyer une notification
+    return {
+      message: 'Achat traité par le microservice courses',
+      data: request,
+    };
   }
 }
